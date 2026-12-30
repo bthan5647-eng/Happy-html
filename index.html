@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ứng dụng ghi chú quá quắt</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #d9d9d9;
+      font-family: "Times New Roman", Times, serif;
+      overflow: hidden;
+    }
+
+    /* Duy nhất một vùng cuộn ngoài cùng để tránh nhân bản nhòe khung */
+    .workspace {
+      width: 100%;
+      height: 100%;
+      overflow: auto;
+      padding: 24px;
+    }
+
+    .pages-container {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      width: max-content;
+      margin: 0 auto;
+    }
+
+    .page-wrapper {
+      display: grid;
+      grid-template-columns: 24px 210mm;
+      grid-template-rows: 24px 297mm;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22);
+      background: #ececec;
+    }
+
+    .ruler-corner {
+      position: sticky;
+      top: 0;
+      left: 0;
+      z-index: 3;
+      background: #e6e6e6;
+      border-right: 1px solid #b5b5b5;
+      border-bottom: 1px solid #b5b5b5;
+    }
+
+    .ruler-horizontal {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      height: 24px;
+      width: 210mm;
+      background: #f3f3f3;
+      border-bottom: 1px solid #b5b5b5;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .ruler-vertical {
+      position: sticky;
+      left: 0;
+      z-index: 2;
+      width: 24px;
+      height: 297mm;
+      background: #f3f3f3;
+      border-right: 1px solid #b5b5b5;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .tick-h {
+      position: absolute;
+      bottom: 0;
+      width: 1px;
+      background: #666;
+    }
+    .tick-h.cm { height: 10px; }
+    .tick-h.half { height: 6px; }
+    .tick-h.mm { height: 3px; background: #999; }
+
+    .label-h {
+      position: absolute;
+      top: 2px;
+      font-family: Arial, sans-serif;
+      font-size: 9px;
+      color: #444;
+      transform: translateX(-50%);
+    }
+
+    .tick-v {
+      position: absolute;
+      right: 0;
+      height: 1px;
+      background: #666;
+    }
+    .tick-v.cm { width: 10px; }
+    .tick-v.half { width: 6px; }
+    .tick-v.mm { width: 3px; background: #999; }
+
+    .label-v {
+      position: absolute;
+      left: 2px;
+      font-family: Arial, sans-serif;
+      font-size: 9px;
+      color: #444;
+      transform: translateY(-50%);
+    }
+
+    .a4-paper {
+      width: 210mm;
+      height: 297mm;
+      background: #ffffff;
+      border: none;
+      outline: none;
+      resize: none;
+      padding: 20mm;
+      font-family: "Times New Roman", Times, serif;
+      font-size: 14pt;
+      line-height: 1.5;
+      color: #000000;
+      overflow: hidden;
+    }
+
+    /* Nút + 18x18px ngụy trang dấu chỉnh góc ở góc dưới trái */
+    .add-page-corner {
+      position: fixed;
+      left: 6px;
+      bottom: 6px;
+      width: 18px;
+      height: 18px;
+      padding: 0;
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.25);
+      border-left: 1px solid rgba(0, 0, 0, 0.25);
+      color: rgba(0, 0, 0, 0.25);
+      font-family: monospace;
+      font-size: 12px;
+      line-height: 1;
+      cursor: pointer;
+      opacity: 0.45;
+      z-index: 10;
+    }
+    .add-page-corner:hover {
+      opacity: 1;
+      color: #111;
+      border-color: #111;
+    }
+
+    /* Nút đĩa mềm 18x18px ở góc dưới phải */
+    .save-floppy {
+      position: fixed;
+      right: 8px;
+      bottom: 8px;
+      width: 18px;
+      height: 18px;
+      padding: 0;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      opacity: 0.35;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+    }
+    .save-floppy:hover { opacity: 1; }
+    .save-floppy svg { width: 14px; height: 14px; fill: #333; }
+  </style>
+</head>
+<body>
+
+  <div class="workspace" id="workspace">
+    <div class="pages-container" id="pagesContainer" data-pages="1"></div>
+  </div>
+
+  <button class="add-page-corner" id="addPageBtn" aria-label="Thêm trang">+</button>
+  <button class="save-floppy" id="saveBtn" aria-label="Lưu">
+    <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+      <path d="M17 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7l-4-4zm-5 16a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm3-10H5V5h10v4z"/>
+    </svg>
+  </button>
+
+  <script>
+    const MAX_PAGES = 10;
+    const container = document.getElementById('pagesContainer');
+    const workspace = document.getElementById('workspace');
+
+    // Lưu trữ theo số thứ tự trang tuyệt đối (1, 2, 3, ...), khi cắt đầu chỉ bỏ trang nhỏ nhất
+    let pageCounter = 1;
+    let pages = [{ number: 1, text: '' }];
+
+    function buildRulers(rulerH, rulerV) {
+      for (let mm = 0; mm <= 210; mm++) {
+        const tick = document.createElement('div');
+        tick.style.left = mm + 'mm';
+        if (mm % 10 === 0) {
+          tick.className = 'tick-h cm';
+          if (mm > 0 && mm < 210) {
+            const label = document.createElement('span');
+            label.className = 'label-h';
+            label.style.left = mm + 'mm';
+            label.textContent = mm / 10;
+            rulerH.appendChild(label);
+          }
+        } else if (mm % 5 === 0) {
+          tick.className = 'tick-h half';
+        } else {
+          tick.className = 'tick-h mm';
+        }
+        rulerH.appendChild(tick);
+      }
+
+      for (let mm = 0; mm <= 297; mm++) {
+        const tick = document.createElement('div');
+        tick.style.top = mm + 'mm';
+        if (mm % 10 === 0) {
+          tick.className = 'tick-v cm';
+          if (mm > 0 && mm < 297) {
+            const label = document.createElement('span');
+            label.className = 'label-v';
+            label.style.top = mm + 'mm';
+            label.textContent = mm / 10;
+            rulerV.appendChild(label);
+          }
+        } else if (mm % 5 === 0) {
+          tick.className = 'tick-v half';
+        } else {
+          tick.className = 'tick-v mm';
+        }
+        rulerV.appendChild(tick);
+      }
+    }
+
+    function syncTextFromDom() {
+      const textareas = container.querySelectorAll('.a4-paper');
+      textareas.forEach((ta, i) => {
+        if (pages[i]) pages[i].text = ta.value;
+      });
+    }
+
+    function renderPages() {
+      container.setAttribute('data-pages', String(pages.length));
+      container.innerHTML = '';
+
+      pages.forEach((page, idx) => {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'page-wrapper';
+        wrapper.dataset.pageNumber = String(page.number);
+
+        const corner = document.createElement('div');
+        corner.className = 'ruler-corner';
+
+        const rulerH = document.createElement('div');
+        rulerH.className = 'ruler-horizontal';
+
+        const rulerV = document.createElement('div');
+        rulerV.className = 'ruler-vertical';
+
+        const paper = document.createElement('textarea');
+        paper.className = 'a4-paper';
+        paper.spellcheck = false;
+        paper.placeholder = idx === 0 ? `Trang ${page.number} — chỉ được gõ chữ và xóa.` : `Trang ${page.number}`;
+        paper.value = page.text;
+        paper.addEventListener('input', () => {
+          page.text = paper.value;
+        });
+
+        wrapper.append(corner, rulerH, rulerV, paper);
+        container.appendChild(wrapper);
+        buildRulers(rulerH, rulerV);
+      });
+    }
+
+    function addPageSliding() {
+      syncTextFromDom();
+      pageCounter += 1;
+      pages.push({ number: pageCounter, text: '' });
+
+      // Quá 10 trang thì cắt luôn trang đầu (vd: 1..10 -> 2..11)
+      if (pages.length > MAX_PAGES) {
+        pages.shift();
+      }
+
+      renderPages();
+      workspace.scrollTo({ top: workspace.scrollHeight, behavior: 'smooth' });
+    }
+
+    document.getElementById('addPageBtn').addEventListener('click', addPageSliding);
+
+    function saveAsTxt() {
+      syncTextFromDom();
+      const text = pages
+        .map(p => `--- Trang ${p.number} ---\n${p.text}`)
+        .join('\n\n');
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'loi-chuc.txt';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    document.getElementById('saveBtn').addEventListener('click', saveAsTxt);
+
+    document.addEventListener('keydown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        saveAsTxt();
+      }
+    });
+
+    renderPages();
+  </script>
+
+</body>
+</html>
