@@ -1,6 +1,6 @@
 # Happy-html
 
-Trình soạn thảo văn bản HTML tối giản, căn theo tỉ lệ khổ giấy **A4** để xem trước bố cục trực quan (hướng tới trải nghiệm đo khớp kích thước thật trên màn hình lớn).
+Trình soạn thảo văn bản tối giản, căn theo tỉ lệ khổ giấy **A4** để xem trước bố cục trực quan (hướng tới trải nghiệm đo khớp kích thước thật trên màn hình lớn).
 
 ## Cách dùng
 1. Tải file `index.html` về máy.
